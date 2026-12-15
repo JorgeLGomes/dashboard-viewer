@@ -25,7 +25,8 @@ Teste sem navegador: `streamlit.testing.v1.AppTest.from_file("src/app.py").run()
 
 - `src/dados.py`: leitura de `DATA_DIR` (catálogo STAC → DataFrame; Zarr via `xr.open_zarr`; COGs via rasterio usando overviews). Sem Streamlit.
 - `src/app.py`: interface; cache só em memória (`st.cache_data`/`st.cache_resource`), limpo pelo botão Recarregar.
-- Clique no mapa: Heatmap não é selecionável no Streamlit, então uma camada `scatter` SVG invisível (~0,9°, `PASSO_CLIQUE`; sem `scattergl` porque há navegadores sem WebGL) recebe hover/clique; o callback `ao_clicar_mapa` grava `lat`/`lon` em `st.session_state` (chaves dos `number_input` da aba Ponto).
+- Aba "Mapa e ponto": mapa à esquerda, dados do ponto à direita, gráficos abaixo. Heatmap não é selecionável no Streamlit, então uma camada `scatter` SVG invisível (até `MAX_CLICAVEIS` pontos; sem `scattergl` porque há navegadores sem WebGL) recebe hover/clique. O callback `ao_selecionar_mapa` trata clique (grava `lat`/`lon` em `st.session_state`, chaves dos `number_input`) e retângulo do *Box Select* (grava `zoom`).
+- Zoom: `st.session_state["zoom"]` = caixa (lon/lat) ou `None`; `dados.ler_cog(caixa=...)` relê só a janela do COG, até a resolução nativa (0,1°). Os eixos são `fixedrange` e os botões de zoom/pan do Plotly foram removidos, para não haver um zoom só no navegador sobre a imagem reduzida.
 - `.streamlit/config.toml`: servidor só em `localhost`, sem estatísticas de uso.
 
 ## Notas sobre os dados
