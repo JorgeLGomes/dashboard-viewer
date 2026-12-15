@@ -11,12 +11,22 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dados as d  # noqa: E402
 
 st.set_page_config(page_title="Climatologias T2 × ENSO", layout="wide")
+st.markdown("""<style>
+/* sem esmaecer a página enquanto o script roda de novo (evita o "pisca" ao trocar o ponto) */
+[data-stale="true"], [data-stale="true"] * { opacity: 1 !important; transition: none !important; }
+.medias { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; font-size: .9rem;
+          line-height: 1.6; min-height: 1.6em; }
+.medias b { font-weight: 600; }
+.medias .fase { white-space: nowrap; }
+.medias .dif { color: #777; font-size: .8rem; }
+</style>""", unsafe_allow_html=True)
 
 CORES_FASE = {"todos": "#333333", "neutro": "#8c8c8c", "el_nino": "#d62728", "la_nina": "#1f77b4"}
 NOMES_PERIODO = {**{m: n for m, n in zip(d.MESES, "jan fev mar abr mai jun jul ago set out nov dez".split())},
@@ -34,12 +44,12 @@ def cubo(raiz: str, colecao: str):
     return d.abrir_cubo(Path(raiz), colecao)
 
 
-@st.cache_data(show_spinner="Lendo mapa…", max_entries=32)
+@st.cache_data(show_spinner=False, max_entries=32)
 def mapa(caminho: str, banda: int, caixa: tuple | None = None):
     return d.ler_cog(caminho, banda, caixa=caixa)
 
 
-@st.cache_data(show_spinner="Consultando ponto…", max_entries=256)
+@st.cache_data(show_spinner=False, max_entries=256)
 def consulta_ponto(raiz: str, lat: float, lon: float, periodo: str, hora_dist: str):
     cd, dist = cubo(raiz, "t2_ciclo_diurno"), cubo(raiz, "t2_distribuicao")
     return {
@@ -51,14 +61,39 @@ def consulta_ponto(raiz: str, lat: float, lon: float, periodo: str, hora_dist: s
     }
 
 
-def linhas_por_fase(df: pd.DataFrame, titulo: str, eixo_x: str, fases: list[str], eixo_y: str = "T2 (°C)",
-                    rotulos_x=None) -> go.Figure:
-    fig = go.Figure()
+def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem: dict) -> go.Figure:
+    """Os quatro gráficos do ponto numa só figura 2×2, com a mesma altura do mapa."""
+    fig = make_subplots(rows=2, cols=2, vertical_spacing=0.17, horizontal_spacing=0.13, subplot_titles=(
+        "Ciclo diurno médio", "Ciclo anual (média diária)",
+        f"Quantis da T2 · {rot_hd}", "Quantis: diferença vs “Todos os anos”"))
+    meses = [NOMES_PERIODO[m] for m in r["anual"].index]
     for f in fases:
-        fig.add_scatter(x=rotulos_x if rotulos_x is not None else df.index, y=df[f], name=d.NOMES_FASE[f],
-                        mode="lines+markers", line=dict(color=CORES_FASE[f], width=2.5 if f == "todos" else 2))
-    fig.update_layout(title=titulo, xaxis_title=eixo_x, yaxis_title=eixo_y, hovermode="x unified",
-                      height=380, margin=dict(l=10, r=10, t=50, b=10), legend=dict(orientation="h", y=-0.2))
+        estilo = dict(color=CORES_FASE[f], width=2.5 if f == "todos" else 1.8)
+        comum = dict(name=d.NOMES_FASE[f], legendgroup=f, mode="lines+markers", line=estilo, marker=dict(size=4))
+        fig.add_scatter(x=r["diurno"].index, y=r["diurno"][f], **comum, row=1, col=1)
+        fig.add_scatter(x=meses, y=r["anual"][f], **comum, showlegend=False, row=1, col=2)
+        fig.add_scatter(x=r["quantis"].index, y=r["quantis"][f], **comum, showlegend=False, row=2, col=1)
+        if f != "todos":
+            fig.add_scatter(x=r["quantis"].index, y=r["quantis"][f] - r["quantis"]["todos"], **comum,
+                            showlegend=False, row=2, col=2)
+    fig.update_xaxes(title_text="hora UTC", row=1, col=1)
+    fig.update_xaxes(title_text="mês", tickangle=0, tickvals=meses, ticktext=[m[0].upper() for m in meses],
+                     row=1, col=2)
+    fig.update_xaxes(title_text="quantil (%)", row=2, col=1)
+    fig.update_xaxes(title_text="quantil (%)", row=2, col=2)
+    for (lin, col), y in {(1, 1): "T2 (°C)", (1, 2): "T2 (°C)", (2, 1): "T2 (°C)", (2, 2): "K"}.items():
+        fig.update_yaxes(title_text=y, title_standoff=4, row=lin, col=col)
+    fig.add_hline(y=0, line=dict(color="#999", width=1), row=2, col=2)
+    fig.update_annotations(font_size=13)
+    fig.update_layout(height=altura, margin=dict(margem, b=margem["b"] + 38), hovermode="x unified",
+                      legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.095, yanchor="top"))
+    return fig
+
+
+def figura_vazia(texto: str, altura: int, margem: dict) -> go.Figure:
+    fig = go.Figure()
+    fig.add_annotation(text=texto, showarrow=False, font=dict(size=15), x=0.5, y=0.5, xref="paper", yref="paper")
+    fig.update_layout(height=altura, margin=margem, xaxis=dict(visible=False), yaxis=dict(visible=False))
     return fig
 
 
@@ -76,9 +111,13 @@ LIM_LAT, LIM_LON = (-66.5, 39.5), (-135.3, 45.1)
 DOMINIO = (LIM_LON[0], LIM_LON[1], LIM_LAT[0], LIM_LAT[1])  # (lon_min, lon_max, lat_min, lat_max)
 MAX_CLICAVEIS = 18_000  # pontos da camada clicável (SVG, sem WebGL): mais = mais preciso e mais lento
 ZOOM_MIN = 2.0  # menor janela (graus) no zoom
+ALTURA_PAINEL = 680  # px: altura comum do mapa e da figura de gráficos (mesma extensão vertical)
+PROPORCAO_PAINEL = 1.4  # altura/largura da área útil do mapa na coluna esquerda (≈1,3 a 1,5 entre telas de 1366 e 1920 px)
+ZOOM_INICIAL = (-87.0, -33.0, -60.0, 15.6)  # América do Sul (proporção ≈ PROPORCAO_PAINEL)
+MARGEM_PAINEL = dict(l=10, r=10, t=40, b=10)
 st.session_state.setdefault("lat", -15.8)
 st.session_state.setdefault("lon", -47.9)
-st.session_state.setdefault("zoom", None)  # None = domínio inteiro; senão (lon_min, lon_max, lat_min, lat_max)
+st.session_state.setdefault("zoom", ZOOM_INICIAL)  # None = domínio inteiro; senão (lon_min, lon_max, lat_min, lat_max)
 
 
 def _limitar(v: float, lim: tuple[float, float]) -> float:
@@ -86,9 +125,18 @@ def _limitar(v: float, lim: tuple[float, float]) -> float:
 
 
 def _caixa_centrada(lon: float, lat: float, larg: float, alt: float):
+    """Caixa centrada em (lon, lat), ampliada para a proporção do painel e deslocada para dentro do domínio."""
     larg, alt = max(larg, ZOOM_MIN), max(alt, ZOOM_MIN)
-    if larg >= DOMINIO[1] - DOMINIO[0] and alt >= DOMINIO[3] - DOMINIO[2]:
+    if alt / larg < PROPORCAO_PAINEL:
+        alt = larg * PROPORCAO_PAINEL
+    else:
+        larg = alt / PROPORCAO_PAINEL
+    larg_dom, alt_dom = DOMINIO[1] - DOMINIO[0], DOMINIO[3] - DOMINIO[2]
+    if larg >= larg_dom and alt >= alt_dom:
         return None
+    larg, alt = min(larg, larg_dom), min(alt, alt_dom)
+    lon = min(max(lon, DOMINIO[0] + larg / 2), DOMINIO[1] - larg / 2)
+    lat = min(max(lat, DOMINIO[2] + alt / 2), DOMINIO[3] - alt / 2)
     return (lon - larg / 2, lon + larg / 2, lat - alt / 2, lat + alt / 2)
 
 
@@ -187,7 +235,9 @@ with aba_cat:
     st.caption("Poucos meses (ex.: El Niño em abr–mai) tornam a média e os quantis da fase menos robustos.")
 
 # ---------------------------------------------------------------- mapa e ponto
-with aba_mapa:
+@st.fragment
+def painel_mapa(periodo: str, fases_sel: list[str]):
+    """Fragment: clique, zoom e campos do ponto rodam só este painel, não a página inteira."""
     # controles do mapa
     c1, c2, c3, c4 = st.columns(4)
     colecao = c1.selectbox("Produto do mapa", list(d.COLECOES), format_func=d.COLECOES.get, key="produto")
@@ -230,12 +280,10 @@ with aba_mapa:
         validos = valores[np.isfinite(valores)]
         zmin, zmax = (np.percentile(validos, [1, 99]) if validos.size else (0, 1))
         escala, titulo = "Turbo", d.NOMES_FASE[fase_m]
+    valores = np.round(valores, 2)  # JSON do mapa ~2× menor
     rot_hora = {"media": "média diária", "todas": "todos os horários"}.get(hora_m, f"{hora_m} UTC")
     resol = abs(float(lons[1] - lons[0])) if len(lons) > 1 else 0.1
 
-    # altura acompanha a proporção da vista (largura útil do mapa ≈ 560 px), sem sobrar espaço
-    proporcao = abs(float(lats[0] - lats[-1])) / max(abs(float(lons[-1] - lons[0])), 1e-6)
-    altura_mapa = int(min(max(560 * proporcao + 70, 320), 650))
     fig = go.Figure(go.Heatmap(z=valores, x=lons, y=lats, colorscale=escala, zmin=float(zmin), zmax=float(zmax),
                                colorbar=dict(title=unidade), hoverinfo="skip"))
     # Heatmap não é selecionável no Streamlit: uma camada invisível de pontos (scatter SVG, sem WebGL;
@@ -252,7 +300,7 @@ with aba_mapa:
                     marker=dict(symbol="x-thin", size=14, line=dict(width=3, color="black")))
     fig.update_layout(title=dict(text=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
                                  font=dict(size=14)),
-                      height=altura_mapa, margin=dict(l=10, r=10, t=40, b=10),
+                      height=ALTURA_PAINEL, margin=MARGEM_PAINEL,
                       xaxis=dict(title="lon", range=[float(lons[0]), float(lons[-1])], fixedrange=True,
                                  constrain="domain"),
                       yaxis=dict(title="lat", range=[float(lats[-1]), float(lats[0])], fixedrange=True,
@@ -261,65 +309,41 @@ with aba_mapa:
               "modeBarButtonsToRemove": ["zoom2d", "pan2d", "zoomIn2d", "zoomOut2d", "autoScale2d",
                                          "resetScale2d", "lasso2d"]}
 
-    col_mapa, col_info = st.columns([3, 2])
-    with col_mapa:
-        st.plotly_chart(fig, width="stretch", key="mapa", on_select=ao_selecionar_mapa,
-                        selection_mode=["points", "box"], config=config)
-        extensao = ("domínio inteiro" if zoom is None else
-                    f"lon {lons[0]:.1f} a {lons[-1]:.1f}, lat {lats[-1]:.1f} a {lats[0]:.1f}")
-        st.caption(f"**Clique** para escolher o ponto. **Zoom**: ➕/➖/🌎 acima, ou a ferramenta *Box Select* "
-                   f"(□ na barra do mapa) para arrastar um retângulo. Vista: {extensao}, "
-                   f"resolução {resol:.1f}° (nativa 0,1°); clique a cada ~{resol * passo:.1f}°.  \n"
-                   f"Arquivo: `{Path(caminho).name}` (banda {banda}).")
-
-    # informações do ponto
+    # resumo do ponto (acima das duas colunas)
     r = consulta_ponto(RAIZ, lat, lon, periodo, hora_d)
     plat, plon = r["ponto"]
     sem_dado = r["diurno"].isna().all().all()
-    with col_info:
-        st.markdown(f"**📍 Ponto** lat {plat:.2f}, lon {plon:.2f} (grade mais próxima) · {NOMES_PERIODO[periodo]}")
-        if sem_dado:
-            st.warning("Sem dados neste ponto da grade. Clique em outro lugar do mapa.")
-        else:
-            md = r["media_desvio"].loc[fases_sel]
-            rot_hd = "todos os horários" if hora_d == "todas" else f"{hora_d} UTC"
-            cols = st.columns(2)
-            for k, f in enumerate(fases_sel):
-                delta = ("referência" if f == "todos" else
-                         f"{md.loc[f, 'media'] - md.loc['todos', 'media']:+.2f} K vs todos")
-                cols[k % 2].metric(d.NOMES_FASE[f], f"{md.loc[f, 'media']:.2f} °C", delta, delta_color="off",
-                                   delta_arrow="off" if f == "todos" else "auto", border=True,
-                                   help=f"Média ({rot_hd}). Desvio-padrão: {md.loc[f, 'desvio']:.2f} K "
-                                        "(sem ajuste de relevo)")
-            fd = linhas_por_fase(r["diurno"], "Ciclo diurno médio", "hora UTC", fases_sel)
-            fd.update_layout(height=330)
-            st.plotly_chart(fd, width="stretch")
+    rot_hd = "todos os horários" if hora_d == "todas" else f"{hora_d} UTC"
+    partes = [f"<span>📍 <b>lat {plat:.2f}, lon {plon:.2f}</b> · {NOMES_PERIODO[periodo]} · média de {rot_hd}:</span>"]
+    if sem_dado:
+        partes.append("<span>sem dados neste ponto da grade</span>")
+    else:
+        md = r["media_desvio"].loc[fases_sel]
+        for f in fases_sel:
+            dif = "" if f == "todos" else f" <span class='dif'>({md.loc[f, 'media'] - md.loc['todos', 'media']:+.2f} K)</span>"
+            partes.append(f"<span class='fase' title='desvio-padrão {md.loc[f, 'desvio']:.2f} K (sem ajuste de relevo)'>"
+                          f"<b style='color:{CORES_FASE[f]}'>{d.NOMES_FASE[f]}</b> {md.loc[f, 'media']:.2f} °C{dif}</span>")
+    st.markdown(f"<div class='medias'>{''.join(partes)}</div>", unsafe_allow_html=True)
+
+    # duas colunas com a mesma altura: mapa | gráficos
+    col_mapa, col_graf = st.columns(2, gap="medium")
+    with col_mapa:
+        st.plotly_chart(fig, width="stretch", key="mapa", on_select=ao_selecionar_mapa,
+                        selection_mode=["points", "box"], config=config)
+    with col_graf:
+        fig_g = (figura_vazia("Sem dados neste ponto da grade.<br>Clique em outro lugar do mapa.",
+                              ALTURA_PAINEL, MARGEM_PAINEL) if sem_dado
+                 else figura_graficos(r, fases_sel, rot_hd, ALTURA_PAINEL, MARGEM_PAINEL))
+        st.plotly_chart(fig_g, width="stretch", key="graficos", config={"displaylogo": False})
+
+    extensao = ("domínio inteiro" if zoom is None else
+                f"lon {lons[0]:.1f} a {lons[-1]:.1f}, lat {lats[-1]:.1f} a {lats[0]:.1f}")
+    st.caption(f"**Clique** no mapa para escolher o ponto. **Zoom**: ➕/➖/🌎 acima, ou a ferramenta *Box Select* "
+               f"(□ na barra do mapa) para arrastar um retângulo. Vista: {extensao}, "
+               f"resolução {resol:.1f}° (nativa 0,1°); clique a cada ~{resol * passo:.1f}°. "
+               f"Arquivo: `{Path(caminho).name}` (banda {banda}).")
 
     if not sem_dado:
-        g1, g2, g3 = st.columns(3)
-        g1.plotly_chart(linhas_por_fase(r["anual"], "Ciclo anual (média diária)", "mês", fases_sel,
-                                        rotulos_x=[NOMES_PERIODO[m] for m in r["anual"].index]), width="stretch")
-        fq = go.Figure()
-        for f in fases_sel:
-            fq.add_scatter(x=r["quantis"][f], y=r["quantis"].index, name=d.NOMES_FASE[f], mode="lines+markers",
-                           line=dict(color=CORES_FASE[f]))
-        fq.update_layout(title=f"Distribuição acumulada · {rot_hd}", xaxis_title="T2 (°C)",
-                         yaxis_title="quantil (%)", height=380, hovermode="y unified",
-                         margin=dict(l=10, r=10, t=50, b=10), legend=dict(orientation="h", y=-0.2))
-        g2.plotly_chart(fq, width="stretch")
-
-        fases_anom = [f for f in fases_sel if f != "todos"]
-        if fases_anom:
-            anom = r["quantis"][fases_anom].sub(r["quantis"]["todos"], axis=0)
-            fa = go.Figure()
-            for f in fases_anom:
-                fa.add_bar(x=[f"p{q:g}" for q in anom.index], y=anom[f], name=d.NOMES_FASE[f],
-                           marker_color=CORES_FASE[f])
-            fa.update_layout(title="Quantis: diferença vs “Todos os anos”", yaxis_title="K",
-                             barmode="group", height=380, margin=dict(l=10, r=10, t=50, b=10),
-                             legend=dict(orientation="h", y=-0.2))
-            g3.plotly_chart(fa, width="stretch")
-
         with st.expander("Tabelas e download"):
             tabelas = {"Ciclo diurno": r["diurno"], "Ciclo anual": r["anual"], "Quantis": r["quantis"]}
             for nome, tab in tabelas.items():
@@ -329,3 +353,7 @@ with aba_mapa:
                 st.download_button(f"Baixar {nome.lower()} (CSV)", t.to_csv().encode(),
                                    file_name=f"t2_{nome.lower().replace(' ', '_')}_{plat:.2f}_{plon:.2f}_{periodo}.csv",
                                    mime="text/csv", key=f"dl_{nome}")
+
+
+with aba_mapa:
+    painel_mapa(periodo, fases_sel)
