@@ -17,7 +17,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dados as d  # noqa: E402
 
-st.set_page_config(page_title="Climatologias T2 × ENSO", layout="wide")
+st.set_page_config(page_title="Climatologia da Temperatura em 2m - ERA5", layout="wide")
 st.markdown("""<style>
 /* sem esmaecer a página enquanto o script roda de novo (evita o "pisca" ao trocar o ponto) */
 [data-stale="true"] { opacity: 1 !important; transition: none !important; }
@@ -239,8 +239,8 @@ if not fases_sel:
     st.warning("Selecione ao menos uma fase.")
     st.stop()
 
-st.markdown("<div class='cabecalho'><b>Climatologias da T2 por fase ENSO — SisMOM/Eta 10 km</b>"
-            "<span title='Fases pelo ONI (CPC) desde 1950 e Niño 3.4 da ERA5 antes.'>ERA5 1940–2025 na grade do Eta, "
+st.markdown("<div class='cabecalho'><b>Climatologia da Temperatura em 2m - Fonte: ERA5</b>"
+            "<span title='Fases pelo ONI (CPC) desde 1950 e Niño 3.4 da ERA5 antes.'>1940–2025, por fase ENSO, na grade do SisMOM/Eta 10 km, "
             "ajustada ao relevo (6,5 K/km) ⓘ</span></div>", unsafe_allow_html=True)
 
 aba_cat, aba_mapa = st.tabs(["📋 Catálogo", "🗺️ Mapa e ponto"])
