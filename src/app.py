@@ -405,7 +405,8 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
         fig_g = (figura_vazia("Sem dados neste ponto da grade.<br>Clique em outro lugar do mapa.",
                               ALTURA_PAINEL, MARGEM_PAINEL) if sem_dado
                  else figura_graficos(r, fases_sel, rot_hd, ALTURA_PAINEL, MARGEM_PAINEL))
-        st.plotly_chart(fig_g, width="stretch", key="graficos", config={"displaylogo": False})
+        st.plotly_chart(fig_g, width="stretch", key="graficos",
+                        config={"displayModeBar": False})  # a barra cobria os títulos; dados em "Tabelas e download"
 
     extensao = ("domínio inteiro" if zoom is None else
                 f"lon {lons[0]:.1f} a {lons[-1]:.1f}, lat {lats[-1]:.1f} a {lats[0]:.1f}")
