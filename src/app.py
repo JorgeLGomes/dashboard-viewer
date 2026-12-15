@@ -177,6 +177,7 @@ def ao_selecionar_mapa():
         return
     st.session_state["lat"] = _limitar(p["y"], LIM_LAT)
     st.session_state["lon"] = _limitar(p["x"], LIM_LON)
+    st.session_state["veio_do_clique"] = True  # o mapa já mostra o ponto (seleção do Plotly): não mexer na figura
 
 with st.sidebar:
     st.header("Seleção")
@@ -293,15 +294,21 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     manter = (ii % passo == 0) & (jj % passo == 0)
     ii, jj = ii[manter], jj[manter]
     fig.add_scatter(x=lons[jj], y=lats[ii], customdata=valores[ii, jj], mode="markers",
-                    marker=dict(size=6, opacity=0), showlegend=False, name="",
-                    # retorno imediato no navegador: o ponto clicado aparece já, antes do servidor responder
-                    selected=dict(marker=dict(opacity=1, size=10, color="black")),
+                    marker=dict(size=6, opacity=0, symbol="x-thin", line=dict(width=3, color="black")),
+                    showlegend=False, name="",
+                    # o ponto clicado vira um × pela própria seleção do Plotly, sem alterar a figura
+                    selected=dict(marker=dict(opacity=1, size=14)),
                     unselected=dict(marker=dict(opacity=0)),
                     hovertemplate="lat %{y:.2f}<br>lon %{x:.2f}<br>%{customdata:.2f} " + unidade
                                   + "<extra>clique para escolher</extra>")
-    fig.add_scatter(x=[lon], y=[lat], mode="markers", name="ponto", hoverinfo="skip", showlegend=False,
+    # × desenhado na figura: só muda quando o ponto NÃO veio de um clique no mapa. Assim, clicar não altera
+    # a figura e o Streamlit (cujo id do gráfico inclui o JSON da figura) não remonta o mapa.
+    if not st.session_state.pop("veio_do_clique", False) or "marcador" not in st.session_state:
+        st.session_state["marcador"] = (lat, lon)
+    m_lat, m_lon = st.session_state["marcador"]
+    fig.add_scatter(x=[m_lon], y=[m_lat], mode="markers", name="ponto", hoverinfo="skip", showlegend=False,
                     marker=dict(symbol="x-thin", size=14, line=dict(width=3, color="black")),
-                    unselected=dict(marker=dict(opacity=0.3)))  # × antigo esmaece ao clicar
+                    unselected=dict(marker=dict(opacity=0)))  # com um ponto clicado, o × antigo some
     fig.update_layout(title=dict(text=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
                                  font=dict(size=14)),
                       height=ALTURA_PAINEL, margin=MARGEM_PAINEL,
