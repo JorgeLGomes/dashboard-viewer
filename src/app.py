@@ -52,13 +52,17 @@ section.main [data-testid="stVerticalBlock"], [data-testid="stMain"] [data-testi
 [data-testid="stMain"] [data-testid="stButtonGroup"] button { min-height: 1.7rem !important; height: 1.7rem; padding: 0 .6rem !important; font-size: .8rem; }
 [data-testid="stMain"] [data-baseweb="tab-list"] button { padding-top: 0; padding-bottom: .1rem; height: 2rem; }
 [data-testid="stMain"] [data-baseweb="tab-panel"] { padding-top: .25rem; }
-/* ponto escolhido no mapa como pin, com a ponta sobre o ponto: o Plotly não tem esse símbolo, então o CSS
-   troca o desenho dos marcadores do mapa (onde não houver suporte a "d", fica o × do Plotly) */
+/* ponto escolhido no mapa com o mesmo 📍 da linha de médias, com a ponta sobre o ponto: o Plotly não tem
+   esse símbolo, então o CSS troca o desenho dos marcadores do mapa por um retângulo preenchido com o emoji
+   (padrão SVG #pin-emoji, abaixo). Onde não houver suporte à propriedade "d", fica o × do Plotly. */
 .st-key-mapa .scatterlayer path.point {
-  d: path("M0,0 C-1.5,-5 -7,-9.5 -7,-15 A7,7 0 1 1 7,-15 C7,-9.5 1.5,-5 0,0 Z M0,-18 A3,3 0 1 0 0,-12 A3,3 0 1 0 0,-18 Z");
-  fill: #d62728 !important; fill-opacity: 1 !important; fill-rule: evenodd;
-  stroke: white !important; stroke-width: 1.2px !important; }
-</style>""", unsafe_allow_html=True)
+  d: path("M-8,-26 H8 V0 H-8 Z");
+  fill: url(#pin-emoji) !important; fill-opacity: 1 !important; stroke: none !important; }
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<pattern id="pin-emoji" patternUnits="userSpaceOnUse" x="-17.5" y="-33" width="40" height="40">
+<text x="4" y="28" font-size="22" font-family="'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif">📍</text>
+</pattern></defs></svg>""", unsafe_allow_html=True)
 
 CORES_FASE = {"todos": "#333333", "neutro": "#8c8c8c", "el_nino": "#d62728", "la_nina": "#1f77b4"}
 NOMES_PERIODO = {**{m: n for m, n in zip(d.MESES, "jan fev mar abr mai jun jul ago set out nov dez".split())},
