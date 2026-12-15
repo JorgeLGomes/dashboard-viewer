@@ -73,6 +73,7 @@ cat = catalogo(RAIZ)
 
 # ponto escolhido: compartilhado entre o clique no mapa e os campos da aba Ponto
 LIM_LAT, LIM_LON = (-66.5, 39.5), (-135.3, 45.1)
+PASSO_CLIQUE = 3  # pixels do mapa (~0,3° cada) entre pontos clicáveis: ~0,9°; menor = mais lento sem WebGL
 st.session_state.setdefault("lat", -15.8)
 st.session_state.setdefault("lon", -47.9)
 
@@ -177,14 +178,14 @@ with aba_mapa:
 
     fig = go.Figure(go.Heatmap(z=valores, x=lons, y=lats, colorscale=escala, zmin=zmin, zmax=zmax,
                                colorbar=dict(title=unidade), hoverinfo="skip"))
-    # Heatmap não é selecionável no Streamlit: uma camada invisível de pontos (grade ~0,6°, só onde há
-    # dado) recebe o hover e o clique, que vira seleção de ponto (callback ao_clicar_mapa).
-    sub_v, sub_la, sub_lo = valores[::2, ::2], lats[::2], lons[::2]
+    # Heatmap não é selecionável no Streamlit: uma camada invisível de pontos (scatter SVG, sem WebGL;
+    # grade de PASSO_CLIQUE pixels do mapa, só onde há dado) recebe o hover e o clique (callback ao_clicar_mapa).
+    sub_v, sub_la, sub_lo = valores[::PASSO_CLIQUE, ::PASSO_CLIQUE], lats[::PASSO_CLIQUE], lons[::PASSO_CLIQUE]
     ii, jj = np.nonzero(np.isfinite(sub_v))
-    fig.add_scattergl(x=sub_lo[jj], y=sub_la[ii], customdata=sub_v[ii, jj], mode="markers",
-                      marker=dict(size=6, opacity=0), showlegend=False, name="",
-                      hovertemplate="lat %{y:.2f}<br>lon %{x:.2f}<br>%{customdata:.2f} " + unidade
-                                    + "<extra>clique para escolher</extra>")
+    fig.add_scatter(x=sub_lo[jj], y=sub_la[ii], customdata=sub_v[ii, jj], mode="markers",
+                    marker=dict(size=6, opacity=0), showlegend=False, name="",
+                    hovertemplate="lat %{y:.2f}<br>lon %{x:.2f}<br>%{customdata:.2f} " + unidade
+                                  + "<extra>clique para escolher</extra>")
     lat_p, lon_p = st.session_state["lat"], st.session_state["lon"]
     fig.add_scatter(x=[lon_p], y=[lat_p], mode="markers", marker=dict(symbol="x", size=10, color="black"),
                     name="ponto", hoverinfo="skip", showlegend=False)
