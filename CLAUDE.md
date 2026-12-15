@@ -25,6 +25,7 @@ Teste sem navegador: `streamlit.testing.v1.AppTest.from_file("src/app.py").run()
 
 - `src/dados.py`: leitura de `DATA_DIR` (catálogo STAC → DataFrame; Zarr via `xr.open_zarr`; COGs via rasterio usando overviews). Sem Streamlit.
 - `src/app.py`: interface; cache só em memória (`st.cache_data`/`st.cache_resource`), limpo pelo botão Recarregar.
+- Clique no mapa: Heatmap não é selecionável no Streamlit, então uma camada `scattergl` invisível (~0,6°) recebe hover/clique; o callback `ao_clicar_mapa` grava `lat`/`lon` em `st.session_state` (chaves dos `number_input` da aba Ponto).
 - `.streamlit/config.toml`: servidor só em `localhost`, sem estatísticas de uso.
 
 ## Notas sobre os dados

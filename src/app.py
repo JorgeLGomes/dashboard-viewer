@@ -71,6 +71,24 @@ except RuntimeError as e:
 
 cat = catalogo(RAIZ)
 
+# ponto escolhido: compartilhado entre o clique no mapa e os campos da aba Ponto
+LIM_LAT, LIM_LON = (-66.5, 39.5), (-135.3, 45.1)
+st.session_state.setdefault("lat", -15.8)
+st.session_state.setdefault("lon", -47.9)
+
+
+def ao_clicar_mapa():
+    """Callback do mapa: roda antes do próximo rerun, então pode alterar lat/lon dos number_input."""
+    pontos = st.session_state["mapa"].selection.points
+    if not pontos:
+        return
+    p = next((p for p in pontos if p.get("curve_number", p.get("curveNumber")) == 1), pontos[0])  # 1 = camada clicável
+    if p.get("x") is None or p.get("y") is None:
+        return
+    st.session_state["lat"] = round(min(max(float(p["y"]), LIM_LAT[0]), LIM_LAT[1]), 2)
+    st.session_state["lon"] = round(min(max(float(p["x"]), LIM_LON[0]), LIM_LON[1]), 2)
+    st.session_state["clicou_mapa"] = True
+
 with st.sidebar:
     st.header("Seleção")
     if st.button("🔄 Recarregar dados", width="stretch",
@@ -158,23 +176,32 @@ with aba_mapa:
     rot_hora = {"media": "média diária", "todas": "todos os horários"}.get(hora_m, f"{hora_m} UTC")
 
     fig = go.Figure(go.Heatmap(z=valores, x=lons, y=lats, colorscale=escala, zmin=zmin, zmax=zmax,
-                               colorbar=dict(title=unidade),
-                               hovertemplate="lat %{y:.2f}<br>lon %{x:.2f}<br>%{z:.2f} " + unidade + "<extra></extra>"))
-    lat_p, lon_p = st.session_state.get("lat", -15.8), st.session_state.get("lon", -47.9)
+                               colorbar=dict(title=unidade), hoverinfo="skip"))
+    # Heatmap não é selecionável no Streamlit: uma camada invisível de pontos (grade ~0,6°, só onde há
+    # dado) recebe o hover e o clique, que vira seleção de ponto (callback ao_clicar_mapa).
+    sub_v, sub_la, sub_lo = valores[::2, ::2], lats[::2], lons[::2]
+    ii, jj = np.nonzero(np.isfinite(sub_v))
+    fig.add_scattergl(x=sub_lo[jj], y=sub_la[ii], customdata=sub_v[ii, jj], mode="markers",
+                      marker=dict(size=6, opacity=0), showlegend=False, name="",
+                      hovertemplate="lat %{y:.2f}<br>lon %{x:.2f}<br>%{customdata:.2f} " + unidade
+                                    + "<extra>clique para escolher</extra>")
+    lat_p, lon_p = st.session_state["lat"], st.session_state["lon"]
     fig.add_scatter(x=[lon_p], y=[lat_p], mode="markers", marker=dict(symbol="x", size=10, color="black"),
                     name="ponto", hoverinfo="skip", showlegend=False)
     fig.update_layout(title=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
                       height=620, margin=dict(l=10, r=10, t=50, b=10),
                       yaxis=dict(scaleanchor="x", title="lat"), xaxis=dict(title="lon"))
-    st.plotly_chart(fig, width="stretch")
-    st.caption(f"Arquivo: `{caminho}` (banda {banda}, lido pela overview do COG). "
-               "O × marca o ponto escolhido na aba Ponto.")
+    st.plotly_chart(fig, width="stretch", key="mapa", on_select=ao_clicar_mapa, selection_mode="points")
+    if st.session_state.pop("clicou_mapa", False):
+        st.success(f"Ponto escolhido no mapa: lat {lat_p:.2f}, lon {lon_p:.2f}. Veja os gráficos na aba 📍 Ponto.")
+    st.caption(f"Clique no mapa para escolher o ponto (×) da aba Ponto. "
+               f"Arquivo: `{caminho}` (banda {banda}, lido pela overview do COG).")
 
 # ---------------------------------------------------------------- ponto
 with aba_ponto:
     c1, c2, c3 = st.columns(3)
-    lat = c1.number_input("Latitude", -66.5, 39.5, value=-15.8, step=0.1, format="%.2f", key="lat")
-    lon = c2.number_input("Longitude", -135.3, 45.1, value=-47.9, step=0.1, format="%.2f", key="lon")
+    lat = c1.number_input("Latitude", *LIM_LAT, step=0.1, format="%.2f", key="lat")
+    lon = c2.number_input("Longitude", *LIM_LON, step=0.1, format="%.2f", key="lon")
     hora_d = c3.selectbox("Hora (distribuição)", ["todas"] + d.HORAS,
                           format_func=lambda h: "todos os horários" if h == "todas" else f"{h} UTC")
 
