@@ -25,9 +25,9 @@ st.markdown("""<style>
 [data-testid="stSidebarCollapseButton"] { display: inline-flex !important; visibility: visible !important; opacity: 1 !important; }
 /* o Streamlit dá margem -1rem ao contêiner de markdown; nas linhas em HTML isso cobria o texto */
 [data-testid="stMarkdownContainer"]:has(> .medias), [data-testid="stMarkdownContainer"]:has(> .cabecalho) { margin-bottom: 0 !important; }
-/* no mapa, cursor em cruz fina no lugar da mão (que cobria o valor mostrado ao passar o mouse) */
+/* no mapa, cursor em cruz fina de 19 px (SVG; ~20% menor que o padrão) no lugar da mão, que cobria o valor */
 .stPlotlyChart .nsewdrag, .stPlotlyChart .nsewdrag.cursor-pan, .stPlotlyChart .nsewdrag.cursor-crosshair,
-.stPlotlyChart .nsewdrag.cursor-move { cursor: crosshair !important; }
+.stPlotlyChart .nsewdrag.cursor-move { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2719%27 height=%2719%27%3E%3Cpath d=%27M9.5 0v19M0 9.5h19%27 stroke=%27white%27 stroke-width=%273%27/%3E%3Cpath d=%27M9.5 0v19M0 9.5h19%27 stroke=%27black%27 stroke-width=%271%27/%3E%3C/svg%3E") 9 9, crosshair !important; }
 .medias { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; font-size: .9rem;
           line-height: 1.6; min-height: 1.6em; }
 .medias b { font-weight: 600; }
