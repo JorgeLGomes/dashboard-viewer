@@ -25,6 +25,9 @@ st.markdown("""<style>
 [data-testid="stSidebarCollapseButton"] { display: inline-flex !important; visibility: visible !important; opacity: 1 !important; }
 /* o Streamlit dá margem -1rem ao contêiner de markdown; nas linhas em HTML isso cobria o texto */
 [data-testid="stMarkdownContainer"]:has(> .medias), [data-testid="stMarkdownContainer"]:has(> .cabecalho) { margin-bottom: 0 !important; }
+/* no mapa, cursor em cruz fina no lugar da mão (que cobria o valor mostrado ao passar o mouse) */
+.stPlotlyChart .nsewdrag, .stPlotlyChart .nsewdrag.cursor-pan, .stPlotlyChart .nsewdrag.cursor-crosshair,
+.stPlotlyChart .nsewdrag.cursor-move { cursor: crosshair !important; }
 .medias { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; font-size: .9rem;
           line-height: 1.6; min-height: 1.6em; }
 .medias b { font-weight: 600; }
