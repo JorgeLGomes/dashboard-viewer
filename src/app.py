@@ -23,11 +23,32 @@ st.markdown("""<style>
 [data-stale="true"] { opacity: 1 !important; transition: none !important; }
 /* botão de recolher a barra "Seleção" sempre visível (por padrão só aparece ao passar o mouse) */
 [data-testid="stSidebarCollapseButton"] { display: inline-flex !important; visibility: visible !important; opacity: 1 !important; }
+/* o Streamlit dá margem -1rem ao contêiner de markdown; nas linhas em HTML isso cobria o texto */
+[data-testid="stMarkdownContainer"]:has(> .medias), [data-testid="stMarkdownContainer"]:has(> .cabecalho) { margin-bottom: 0 !important; }
 .medias { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; font-size: .9rem;
           line-height: 1.6; min-height: 1.6em; }
 .medias b { font-weight: 600; }
 .medias .fase { white-space: nowrap; }
 .medias .dif { color: #777; font-size: .8rem; }
+/* layout compacto: menos margem no topo, título numa linha, rótulos e campos menores */
+.block-container { padding-top: 2.6rem !important; padding-bottom: 1rem !important; }
+.cabecalho { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; }
+.cabecalho b { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+.cabecalho span { font-size: .8rem; color: #777; }
+.cabecalho { margin-top: -.3rem; }
+section.main [data-testid="stVerticalBlock"], [data-testid="stMain"] [data-testid="stVerticalBlock"] { gap: .3rem; }
+[data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap: .6rem; }
+[data-testid="stMain"] [data-testid="stWidgetLabel"] { min-height: 0 !important; margin-bottom: 0 !important; }
+[data-testid="stMain"] [data-testid="stWidgetLabel"] p { font-size: .72rem !important; line-height: 1.05; color: #555; }
+[data-testid="stHeader"] { height: 2.2rem !important; min-height: 2.2rem !important; }
+[data-testid="stMain"] [data-testid="stSelectbox"] .react-aria-ComboBox,
+[data-testid="stMain"] [data-testid="stSelectbox"] .react-aria-ComboBox > div { height: 1.8rem !important; min-height: 1.8rem !important; font-size: .82rem; }
+[data-testid="stMain"] [data-testid="stNumberInputContainer"], [data-testid="stMain"] [data-baseweb="input"] { height: 1.8rem !important; }
+[data-testid="stMain"] [data-testid="stNumberInput"] input { font-size: .85rem; padding-top: 0; padding-bottom: 0; }
+[data-testid="stMain"] [data-testid="stBaseButton-secondary"] { min-height: 1.8rem !important; height: 1.8rem; padding-top: 0 !important; padding-bottom: 0 !important; }
+[data-testid="stMain"] [data-testid="stButtonGroup"] button { min-height: 1.7rem !important; height: 1.7rem; padding: 0 .6rem !important; font-size: .8rem; }
+[data-testid="stMain"] [data-baseweb="tab-list"] button { padding-top: 0; padding-bottom: .1rem; height: 2rem; }
+[data-testid="stMain"] [data-baseweb="tab-panel"] { padding-top: .25rem; }
 </style>""", unsafe_allow_html=True)
 
 CORES_FASE = {"todos": "#333333", "neutro": "#8c8c8c", "el_nino": "#d62728", "la_nina": "#1f77b4"}
@@ -91,7 +112,7 @@ def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem:
     for (lin, col), y in {(1, 1): "T2 (°C)", (1, 2): "T2 (°C)", (2, 1): "T2 (°C)", (2, 2): "K"}.items():
         fig.update_yaxes(title_text=y, title_standoff=4, row=lin, col=col)
     fig.add_hline(y=0, line=dict(color="#999", width=1), row=2, col=2)
-    fig.update_annotations(font_size=13)
+    fig.update_annotations(font_size=12)
     fig.update_layout(height=altura, margin=dict(margem, b=margem["b"] + 38), hovermode="x unified",
                       legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.095, yanchor="top"))
     return fig
@@ -134,7 +155,7 @@ MAX_CLICAVEIS = 18_000  # pontos da camada clicável (SVG, sem WebGL): mais = ma
 ZOOM_MIN = 2.0  # menor janela (graus) no zoom
 ALTURA_PAINEL = 680  # px: altura comum do mapa e da figura de gráficos (mesma extensão vertical)
 PROPORCAO_PAINEL = 0.92  # altura/largura da área útil do mapa (coluna de 60%, barra de cores embaixo): ~1,15 em 1366 px, 0,92 em 1600, 0,7 em 1920
-MARGEM_PAINEL = dict(l=10, r=10, t=40, b=10)
+MARGEM_PAINEL = dict(l=10, r=10, t=28, b=10)
 # contornos (Natural Earth): nome na interface -> estilo da linha
 ESTILO_CONTORNO = {"Costa": dict(color="#111", width=0.9),
                    "Países": dict(color="#222", width=0.8),
@@ -218,9 +239,9 @@ if not fases_sel:
     st.warning("Selecione ao menos uma fase.")
     st.stop()
 
-st.title("Climatologias da T2 por fase ENSO — SisMOM/Eta 10 km")
-st.caption("ERA5 1940–2025 interpolada para a grade do Eta e ajustada ao relevo (6,5 K/km). "
-           "Fases pelo ONI (CPC) desde 1950 e Niño 3.4 da ERA5 antes.")
+st.markdown("<div class='cabecalho'><b>Climatologias da T2 por fase ENSO — SisMOM/Eta 10 km</b>"
+            "<span title='Fases pelo ONI (CPC) desde 1950 e Niño 3.4 da ERA5 antes.'>ERA5 1940–2025 na grade do Eta, "
+            "ajustada ao relevo (6,5 K/km) ⓘ</span></div>", unsafe_allow_html=True)
 
 aba_cat, aba_mapa = st.tabs(["📋 Catálogo", "🗺️ Mapa e ponto"])
 
@@ -349,7 +370,7 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
         fig.add_scatter(x=cx, y=cy, mode="lines", line=ESTILO_CONTORNO[nome], name=nome,
                         hoverinfo="skip", showlegend=False, connectgaps=False)
     fig.update_layout(title=dict(text=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
-                                 font=dict(size=14)),
+                                 font=dict(size=13), y=0.995, yanchor="top"),
                       height=ALTURA_PAINEL, margin=dict(MARGEM_PAINEL, b=MARGEM_PAINEL["b"] + 45),  # barra de cores embaixo
                       xaxis=dict(title="lon", range=[float(lons[0]), float(lons[-1])], fixedrange=True,
                                  constrain="domain"),
