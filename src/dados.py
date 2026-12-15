@@ -1,0 +1,151 @@
+"""Acesso somente-leitura aos produtos em DATA_DIR (catálogo STAC, cubos Zarr e COGs).
+
+Nada neste módulo escreve em DATA_DIR: os Zarr são abertos com xr.open_zarr (modo "r") e os COGs
+com rasterio em modo leitura.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import rasterio
+import xarray as xr
+from dotenv import load_dotenv
+from rasterio.enums import Resampling
+
+RAIZ_REPO = Path(__file__).resolve().parent.parent
+
+COLECOES = {
+    "t2_ciclo_diurno": "Ciclo diurno",
+    "t2_distribuicao": "Distribuição",
+}
+FASES = ["todos", "neutro", "el_nino", "la_nina"]
+NOMES_FASE = {"todos": "Todos os anos", "neutro": "Neutro", "el_nino": "El Niño", "la_nina": "La Niña"}
+MESES = [f"{m:02d}" for m in range(1, 13)]
+ESTACOES = ["djf", "mam", "jja", "son"]
+PERIODOS = MESES + ESTACOES
+HORAS = ["00", "03", "06", "09", "12", "15", "18", "21"]
+# bandas dos COGs da distribuição: 23 quantis, média, desvio
+BANDAS_DIST = [
+    "p1", "p2_5", "p5", "p10", "p15", "p20", "p25", "p30", "p35", "p40", "p45", "p50",
+    "p55", "p60", "p65", "p70", "p75", "p80", "p85", "p90", "p95", "p97_5", "p99",
+    "media", "desvio",
+]
+
+
+def data_dir() -> Path:
+    """Lê DATA_DIR do .env do repositório (ou do ambiente)."""
+    load_dotenv(RAIZ_REPO / ".env")
+    valor = os.environ.get("DATA_DIR")
+    if not valor:
+        raise RuntimeError("DATA_DIR não definido: copie .env.example para .env e ajuste o caminho.")
+    caminho = Path(valor)
+    if not (caminho / "catalog.json").is_file():
+        raise RuntimeError(f"catalog.json não encontrado em DATA_DIR={caminho}")
+    return caminho
+
+
+def carregar_catalogo(raiz: Path) -> pd.DataFrame:
+    """Uma linha por item STAC (fase × período) de cada coleção."""
+    linhas = []
+    for colecao in COLECOES:
+        for arq in sorted((raiz / colecao / "items").glob("*.json")):
+            item = json.loads(arq.read_text())
+            p = item["properties"]
+            assets = item["assets"]
+            linhas.append({
+                "colecao": colecao,
+                "id": item["id"],
+                "titulo": p.get("title", ""),
+                "fase": p.get("enso:fase"),
+                "periodo": p.get("periodo"),
+                "periodo_nome": p.get("periodo_nome"),
+                "n_meses": p.get("n_meses"),
+                "n_arquivos": len(assets),
+                "assets": {k: str((arq.parent / a["href"]).resolve()) for k, a in assets.items()},
+                "item_json": str(arq),
+            })
+    df = pd.DataFrame(linhas)
+    df["fase"] = pd.Categorical(df["fase"], FASES, ordered=True)
+    df["periodo"] = pd.Categorical(df["periodo"], PERIODOS, ordered=True)
+    return df.sort_values(["colecao", "fase", "periodo"]).reset_index(drop=True)
+
+
+def abrir_cubo(raiz: Path, colecao: str) -> xr.Dataset:
+    """Abre o cubo Zarr (preguiçoso, via dask); open_zarr sempre abre em modo "r"."""
+    return xr.open_zarr(raiz / colecao / f"{colecao}.zarr", consolidated=True)
+
+
+def _ponto(da: xr.DataArray, lat: float, lon: float) -> xr.DataArray:
+    return da.sel(lat=lat, lon=lon, method="nearest")
+
+
+def ponto_mais_proximo(ds: xr.Dataset, lat: float, lon: float) -> tuple[float, float]:
+    p = ds[["lat", "lon"]].sel(lat=lat, lon=lon, method="nearest")
+    return float(p.lat), float(p.lon)
+
+
+def serie_ciclo_diurno(ds: xr.Dataset, lat: float, lon: float, periodo: str) -> pd.DataFrame:
+    """T2 média por hora UTC (linhas) × fase (colunas)."""
+    da = _ponto(ds["t2"], lat, lon).sel(periodo=periodo).load()
+    df = da.to_pandas().T  # hora × fase
+    df.index = [f"{h:02d}" for h in df.index]
+    df.index.name = "hora_utc"
+    return df[FASES]
+
+
+def serie_ciclo_anual(ds: xr.Dataset, lat: float, lon: float) -> pd.DataFrame:
+    """T2 média diária por mês (linhas) × fase (colunas)."""
+    da = _ponto(ds["t2_media_diaria"], lat, lon).sel(periodo=MESES).load()
+    df = da.to_pandas().T
+    df.index.name = "mes"
+    return df[FASES]
+
+
+def serie_quantis(ds: xr.Dataset, lat: float, lon: float, periodo: str, hora: str) -> pd.DataFrame:
+    """Quantis da T2 (linhas, em %) × fase (colunas); xarray aplica scale_factor e _FillValue."""
+    da = _ponto(ds["q"], lat, lon).sel(periodo=periodo, hora=hora).load()
+    df = da.to_pandas().T  # quantil × fase
+    df.index.name = "quantil_pct"
+    return df[FASES]
+
+
+def media_desvio(ds: xr.Dataset, lat: float, lon: float, periodo: str, hora: str) -> pd.DataFrame:
+    sub = ds[["media", "desvio"]].sel(lat=lat, lon=lon, method="nearest").sel(periodo=periodo, hora=hora).load()
+    return pd.DataFrame({"media": sub["media"].to_pandas(), "desvio": sub["desvio"].to_pandas()}).loc[FASES]
+
+
+def n_meses(ds: xr.Dataset) -> pd.DataFrame:
+    df = ds["n_meses"].load().to_pandas()
+    return df.loc[FASES, PERIODOS]
+
+
+def caminho_cog(catalogo: pd.DataFrame, colecao: str, fase: str, periodo: str, hora: str) -> str:
+    """hora: '00'..'21', ou 'media' (ciclo diurno) / 'todas' (distribuição)."""
+    linha = catalogo[(catalogo.colecao == colecao) & (catalogo.fase == fase) & (catalogo.periodo == periodo)]
+    if linha.empty:
+        raise KeyError(f"item não encontrado: {colecao} {fase} {periodo}")
+    assets = linha.iloc[0]["assets"]
+    if colecao == "t2_ciclo_diurno":
+        chave = "t2_media" if hora == "media" else f"t2_{hora}Z"
+    else:
+        chave = "t2q_todas" if hora == "todas" else f"t2q_{hora}Z"
+    return assets[chave]
+
+
+def ler_cog(caminho: str, banda: int = 1, max_lado: int = 900) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Lê uma banda reduzida (usa as overviews do COG). Retorna (valores, lats, lons)."""
+    with rasterio.open(caminho) as src:
+        fator = max(1, int(np.ceil(max(src.width, src.height) / max_lado)))
+        h, w = src.height // fator, src.width // fator
+        arr = src.read(banda, out_shape=(h, w), resampling=Resampling.average, masked=True)
+        b = src.bounds
+    valores = arr.filled(np.nan).astype("float32")
+    dy, dx = (b.top - b.bottom) / h, (b.right - b.left) / w
+    lats = b.top - dy * (np.arange(h) + 0.5)
+    lons = b.left + dx * (np.arange(w) + 0.5)
+    return valores, lats, lons

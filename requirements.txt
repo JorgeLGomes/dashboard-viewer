@@ -1,7 +1,6 @@
 streamlit>=1.40
 xarray>=2024.10
-zarr>=2.18,<3
-numcodecs<0.16
+zarr>=3.0
 dask>=2024.10
 rasterio>=1.4
 pandas>=2.2
