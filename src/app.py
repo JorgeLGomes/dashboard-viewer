@@ -65,7 +65,7 @@ def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem:
     """Os quatro gráficos do ponto numa só figura 2×2, com a mesma altura do mapa."""
     fig = make_subplots(rows=2, cols=2, vertical_spacing=0.17, horizontal_spacing=0.13, subplot_titles=(
         "Ciclo diurno médio", "Ciclo anual (média diária)",
-        f"Quantis da T2 · {rot_hd}", "Quantis: diferença vs “Todos os anos”"))
+        f"Quantis da T2 · {rot_hd}", "Quantis: diferença vs “Todos”"))
     meses = [NOMES_PERIODO[m] for m in r["anual"].index]
     for f in fases:
         estilo = dict(color=CORES_FASE[f], width=2.5 if f == "todos" else 1.8)
@@ -112,7 +112,7 @@ DOMINIO = (LIM_LON[0], LIM_LON[1], LIM_LAT[0], LIM_LAT[1])  # (lon_min, lon_max,
 MAX_CLICAVEIS = 18_000  # pontos da camada clicável (SVG, sem WebGL): mais = mais preciso e mais lento
 ZOOM_MIN = 2.0  # menor janela (graus) no zoom
 ALTURA_PAINEL = 680  # px: altura comum do mapa e da figura de gráficos (mesma extensão vertical)
-PROPORCAO_PAINEL = 1.15  # altura/largura da área útil do mapa (barra de cores embaixo): ~1,4 em 1366 px, 1,15 em 1600, 0,85 em 1920
+PROPORCAO_PAINEL = 0.92  # altura/largura da área útil do mapa (coluna de 60%, barra de cores embaixo): ~1,15 em 1366 px, 0,92 em 1600, 0,7 em 1920
 MARGEM_PAINEL = dict(l=10, r=10, t=40, b=10)
 st.session_state.setdefault("lat", -15.8)
 st.session_state.setdefault("lon", -47.9)
@@ -338,7 +338,7 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     st.markdown(f"<div class='medias'>{''.join(partes)}</div>", unsafe_allow_html=True)
 
     # duas colunas com a mesma altura: mapa | gráficos
-    col_mapa, col_graf = st.columns(2, gap="medium")
+    col_mapa, col_graf = st.columns([3, 2], gap="medium")  # mapa 60% | gráficos 40%
     with col_mapa:
         st.plotly_chart(fig, width="stretch", key="mapa", on_select=ao_selecionar_mapa,
                         selection_mode=["points", "box"], config=config)
