@@ -16,6 +16,7 @@ import rasterio
 import xarray as xr
 from dotenv import load_dotenv
 from rasterio.enums import Resampling
+from rasterio.windows import Window, from_bounds
 
 RAIZ_REPO = Path(__file__).resolve().parent.parent
 
@@ -137,15 +138,29 @@ def caminho_cog(catalogo: pd.DataFrame, colecao: str, fase: str, periodo: str, h
     return assets[chave]
 
 
-def ler_cog(caminho: str, banda: int = 1, max_lado: int = 900) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Lê uma banda reduzida (usa as overviews do COG). Retorna (valores, lats, lons)."""
+def ler_cog(caminho: str, banda: int = 1, max_lado: int = 900,
+            caixa: tuple[float, float, float, float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Lê uma banda, reduzida para no máximo max_lado pixels (usa as overviews do COG).
+
+    caixa = (lon_min, lon_max, lat_min, lat_max) lê só essa janela: quanto menor a caixa, maior a
+    resolução, até a nativa (0,1°). Retorna (valores, lats, lons) com lats decrescentes.
+    """
     with rasterio.open(caminho) as src:
-        fator = max(1, int(np.ceil(max(src.width, src.height) / max_lado)))
-        h, w = src.height // fator, src.width // fator
-        arr = src.read(banda, out_shape=(h, w), resampling=Resampling.average, masked=True)
         b = src.bounds
+        if caixa is None:
+            janela = Window(0, 0, src.width, src.height)
+        else:
+            lon0, lon1, lat0, lat1 = caixa
+            lon0, lon1 = max(min(lon0, lon1), b.left), min(max(lon0, lon1), b.right)
+            lat0, lat1 = max(min(lat0, lat1), b.bottom), min(max(lat0, lat1), b.top)
+            janela = from_bounds(lon0, lat0, lon1, lat1, src.transform).round_offsets().round_lengths()
+            janela = janela.intersection(Window(0, 0, src.width, src.height))
+        fator = max(1, int(np.ceil(max(janela.width, janela.height) / max_lado)))
+        h, w = max(1, int(janela.height // fator)), max(1, int(janela.width // fator))
+        arr = src.read(banda, window=janela, out_shape=(h, w), resampling=Resampling.average, masked=True)
+        esq, baixo, dir_, topo = rasterio.windows.bounds(janela, src.transform)
     valores = arr.filled(np.nan).astype("float32")
-    dy, dx = (b.top - b.bottom) / h, (b.right - b.left) / w
-    lats = b.top - dy * (np.arange(h) + 0.5)
-    lons = b.left + dx * (np.arange(w) + 0.5)
+    dy, dx = (topo - baixo) / h, (dir_ - esq) / w
+    lats = topo - dy * (np.arange(h) + 0.5)
+    lons = esq + dx * (np.arange(w) + 0.5)
     return valores, lats, lons
