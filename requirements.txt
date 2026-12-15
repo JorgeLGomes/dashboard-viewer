@@ -1,0 +1,10 @@
+streamlit>=1.40
+xarray>=2024.10
+zarr>=2.18,<3
+numcodecs<0.16
+dask>=2024.10
+rasterio>=1.4
+pandas>=2.2
+numpy>=2.0
+plotly>=5.24
+python-dotenv>=1.0
