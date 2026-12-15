@@ -21,6 +21,8 @@ st.set_page_config(page_title="Climatologias T2 × ENSO", layout="wide")
 st.markdown("""<style>
 /* sem esmaecer a página enquanto o script roda de novo (evita o "pisca" ao trocar o ponto) */
 [data-stale="true"] { opacity: 1 !important; transition: none !important; }
+/* botão de recolher a barra "Seleção" sempre visível (por padrão só aparece ao passar o mouse) */
+[data-testid="stSidebarCollapseButton"] { display: inline-flex !important; visibility: visible !important; opacity: 1 !important; }
 .medias { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; font-size: .9rem;
           line-height: 1.6; min-height: 1.6em; }
 .medias b { font-weight: 600; }
@@ -47,6 +49,11 @@ def cubo(raiz: str, colecao: str):
 @st.cache_data(show_spinner=False, max_entries=32)
 def mapa(caminho: str, banda: int, caixa: tuple | None = None):
     return d.ler_cog(caminho, banda, caixa=caixa)
+
+
+@st.cache_resource(show_spinner=False)
+def contornos():
+    return d.carregar_contornos()
 
 
 @st.cache_data(show_spinner=False, max_entries=256)
@@ -90,6 +97,20 @@ def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem:
     return fig
 
 
+def so_onde_ha_dado(cx: np.ndarray, cy: np.ndarray, valores: np.ndarray, lats: np.ndarray, lons: np.ndarray):
+    """Corta as linhas fora da área com dados (a grade do Eta não é retangular em lat/lon)."""
+    if len(cx) == 0 or len(lats) < 2 or len(lons) < 2:
+        return cx, cy
+    i = np.round((lats[0] - np.nan_to_num(cy, nan=1e9)) / (lats[0] - lats[1])).astype(np.int64)
+    j = np.round((np.nan_to_num(cx, nan=1e9) - lons[0]) / (lons[1] - lons[0])).astype(np.int64)
+    ok = (i >= 0) & (i < len(lats)) & (j >= 0) & (j < len(lons))
+    tem = np.zeros(len(cx), bool)
+    tem[ok] = np.isfinite(valores[i[ok], j[ok]])
+    cx, cy = cx.astype("float64"), cy.astype("float64")
+    cx[~tem], cy[~tem] = np.nan, np.nan
+    return cx, cy
+
+
 def figura_vazia(texto: str, altura: int, margem: dict) -> go.Figure:
     fig = go.Figure()
     fig.add_annotation(text=texto, showarrow=False, font=dict(size=15), x=0.5, y=0.5, xref="paper", yref="paper")
@@ -114,6 +135,10 @@ ZOOM_MIN = 2.0  # menor janela (graus) no zoom
 ALTURA_PAINEL = 680  # px: altura comum do mapa e da figura de gráficos (mesma extensão vertical)
 PROPORCAO_PAINEL = 0.92  # altura/largura da área útil do mapa (coluna de 60%, barra de cores embaixo): ~1,15 em 1366 px, 0,92 em 1600, 0,7 em 1920
 MARGEM_PAINEL = dict(l=10, r=10, t=40, b=10)
+# contornos (Natural Earth): nome na interface -> estilo da linha
+ESTILO_CONTORNO = {"Costa": dict(color="#111", width=0.9),
+                   "Países": dict(color="#222", width=0.8),
+                   "Estados do Brasil": dict(color="#333", width=0.8, dash="dot")}
 st.session_state.setdefault("lat", -15.8)
 st.session_state.setdefault("lon", -47.9)
 st.session_state.setdefault("zoom", None)  # começa no domínio inteiro (None); senão (lon_min, lon_max, lat_min, lat_max)
@@ -239,7 +264,7 @@ with aba_cat:
 def painel_mapa(periodo: str, fases_sel: list[str]):
     """Fragment: clique, zoom e campos do ponto rodam só este painel, não a página inteira."""
     # controles do mapa
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5 = st.columns([3, 3, 3, 3, 4])
     colecao = c1.selectbox("Produto do mapa", list(d.COLECOES), format_func=d.COLECOES.get, key="produto")
     if colecao == "t2_ciclo_diurno":
         hora_m = c2.selectbox("Hora do mapa", ["media"] + d.HORAS,
@@ -251,6 +276,8 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
         banda_nome = c3.selectbox("Variável", d.BANDAS_DIST, index=d.BANDAS_DIST.index("media"))
         banda = d.BANDAS_DIST.index(banda_nome) + 1
     fase_m = c4.selectbox("Fase do mapa", fases_sel, format_func=d.NOMES_FASE.get, key="fase_mapa")
+    camadas = c5.pills("Contornos", list(ESTILO_CONTORNO), selection_mode="multi", default=["Costa"],
+                       key="contornos") or []
 
     # ponto e zoom
     c1, c2, c3, c4, c5, c6, c7 = st.columns([2, 2, 2, 1, 1, 1, 3], vertical_alignment="bottom")
@@ -310,6 +337,17 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     fig.add_scatter(x=[m_lon], y=[m_lat], mode="markers", name="ponto", hoverinfo="skip", showlegend=False,
                     marker=dict(symbol="x-thin", size=14, line=dict(width=3, color="black")),
                     unselected=dict(marker=dict(opacity=0)))  # com um ponto clicado, o × antigo some
+    # contornos: recortados à vista; costa em 1:10 mi com zoom (vista ≤ 30° de largura), senão 1:50 mi
+    vista = (float(lons[0]), float(lons[-1]), float(lats[-1]), float(lats[0]))
+    largura_vista = vista[1] - vista[0]
+    camada_arq = {"Costa": "costa_10m" if largura_vista <= 30 else "costa_50m", "Países": "paises",
+                  "Estados do Brasil": "estados_br"}
+    for nome in camadas:
+        cx, cy = d.recortar_linhas(contornos()[camada_arq[nome]], vista if zoom is not None else None,
+                                   passo=2 if (nome == "Estados do Brasil" and largura_vista > 60) else 1)
+        cx, cy = so_onde_ha_dado(cx, cy, valores, lats, lons)
+        fig.add_scatter(x=cx, y=cy, mode="lines", line=ESTILO_CONTORNO[nome], name=nome,
+                        hoverinfo="skip", showlegend=False, connectgaps=False)
     fig.update_layout(title=dict(text=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
                                  font=dict(size=14)),
                       height=ALTURA_PAINEL, margin=dict(MARGEM_PAINEL, b=MARGEM_PAINEL["b"] + 45),  # barra de cores embaixo
