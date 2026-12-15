@@ -1,0 +1,6 @@
+# dados e ambiente local
+data/
+.env
+.venv/
+__pycache__/
+node_modules/
