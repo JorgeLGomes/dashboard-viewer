@@ -112,12 +112,11 @@ DOMINIO = (LIM_LON[0], LIM_LON[1], LIM_LAT[0], LIM_LAT[1])  # (lon_min, lon_max,
 MAX_CLICAVEIS = 18_000  # pontos da camada clicável (SVG, sem WebGL): mais = mais preciso e mais lento
 ZOOM_MIN = 2.0  # menor janela (graus) no zoom
 ALTURA_PAINEL = 680  # px: altura comum do mapa e da figura de gráficos (mesma extensão vertical)
-PROPORCAO_PAINEL = 1.4  # altura/largura da área útil do mapa na coluna esquerda (≈1,3 a 1,5 entre telas de 1366 e 1920 px)
-ZOOM_INICIAL = (-87.0, -33.0, -60.0, 15.6)  # América do Sul (proporção ≈ PROPORCAO_PAINEL)
+PROPORCAO_PAINEL = 1.15  # altura/largura da área útil do mapa (barra de cores embaixo): ~1,4 em 1366 px, 1,15 em 1600, 0,85 em 1920
 MARGEM_PAINEL = dict(l=10, r=10, t=40, b=10)
 st.session_state.setdefault("lat", -15.8)
 st.session_state.setdefault("lon", -47.9)
-st.session_state.setdefault("zoom", ZOOM_INICIAL)  # None = domínio inteiro; senão (lon_min, lon_max, lat_min, lat_max)
+st.session_state.setdefault("zoom", None)  # começa no domínio inteiro (None); senão (lon_min, lon_max, lat_min, lat_max)
 
 
 def _limitar(v: float, lim: tuple[float, float]) -> float:
@@ -286,7 +285,9 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     resol = abs(float(lons[1] - lons[0])) if len(lons) > 1 else 0.1
 
     fig = go.Figure(go.Heatmap(z=valores, x=lons, y=lats, colorscale=escala, zmin=float(zmin), zmax=float(zmax),
-                               colorbar=dict(title=unidade), hoverinfo="skip"))
+                               colorbar=dict(title=dict(text=unidade, side="right"), orientation="h", thickness=12, len=0.9,
+                                             x=0.5, xanchor="center", y=-0.09, yanchor="top"),
+                               hoverinfo="skip"))
     # Heatmap não é selecionável no Streamlit: uma camada invisível de pontos (scatter SVG, sem WebGL;
     # só onde há dado, no máximo MAX_CLICAVEIS) recebe hover e clique. Com zoom, fica mais densa.
     ii, jj = np.nonzero(np.isfinite(valores))
@@ -311,11 +312,11 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
                     unselected=dict(marker=dict(opacity=0)))  # com um ponto clicado, o × antigo some
     fig.update_layout(title=dict(text=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
                                  font=dict(size=14)),
-                      height=ALTURA_PAINEL, margin=MARGEM_PAINEL,
+                      height=ALTURA_PAINEL, margin=dict(MARGEM_PAINEL, b=MARGEM_PAINEL["b"] + 45),  # barra de cores embaixo
                       xaxis=dict(title="lon", range=[float(lons[0]), float(lons[-1])], fixedrange=True,
                                  constrain="domain"),
                       yaxis=dict(title="lat", range=[float(lats[-1]), float(lats[0])], fixedrange=True,
-                                 scaleanchor="x", constrain="domain"))
+                                 scaleanchor="x", constrain="domain", constraintoward="bottom"))
     config = {"displaylogo": False,
               "modeBarButtonsToRemove": ["zoom2d", "pan2d", "zoomIn2d", "zoomOut2d", "autoScale2d",
                                          "resetScale2d", "lasso2d"]}
