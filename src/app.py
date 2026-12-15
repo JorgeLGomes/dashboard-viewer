@@ -52,6 +52,12 @@ section.main [data-testid="stVerticalBlock"], [data-testid="stMain"] [data-testi
 [data-testid="stMain"] [data-testid="stButtonGroup"] button { min-height: 1.7rem !important; height: 1.7rem; padding: 0 .6rem !important; font-size: .8rem; }
 [data-testid="stMain"] [data-baseweb="tab-list"] button { padding-top: 0; padding-bottom: .1rem; height: 2rem; }
 [data-testid="stMain"] [data-baseweb="tab-panel"] { padding-top: .25rem; }
+/* ponto escolhido no mapa como pin, com a ponta sobre o ponto: o Plotly não tem esse símbolo, então o CSS
+   troca o desenho dos marcadores do mapa (onde não houver suporte a "d", fica o × do Plotly) */
+.st-key-mapa .scatterlayer path.point {
+  d: path("M0,0 C-1.5,-5 -7,-9.5 -7,-15 A7,7 0 1 1 7,-15 C7,-9.5 1.5,-5 0,0 Z M0,-18 A3,3 0 1 0 0,-12 A3,3 0 1 0 0,-18 Z");
+  fill: #d62728 !important; fill-opacity: 1 !important; fill-rule: evenodd;
+  stroke: white !important; stroke-width: 1.2px !important; }
 </style>""", unsafe_allow_html=True)
 
 CORES_FASE = {"todos": "#333333", "neutro": "#8c8c8c", "el_nino": "#d62728", "la_nina": "#1f77b4"}
