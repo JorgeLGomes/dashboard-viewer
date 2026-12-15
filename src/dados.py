@@ -164,3 +164,45 @@ def ler_cog(caminho: str, banda: int = 1, max_lado: int = 900,
     lats = topo - dy * (np.arange(h) + 0.5)
     lons = esq + dx * (np.arange(w) + 0.5)
     return valores, lats, lons
+
+
+# ---------------------------------------------------------------- contornos (Natural Earth, no repositório)
+ARQ_CONTORNOS = Path(__file__).resolve().parent / "contornos.npz"
+
+
+def carregar_contornos() -> dict[str, np.ndarray]:
+    """Camadas (N, 2) lon/lat com linhas separadas por NaN; gerado por tools/preparar_contornos.py."""
+    with np.load(ARQ_CONTORNOS) as z:
+        return {k: z[k] for k in z.files}
+
+
+def recortar_linhas(linhas: np.ndarray, caixa: tuple[float, float, float, float] | None,
+                    passo: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Recorta as linhas à caixa (lon_min, lon_max, lat_min, lat_max) e, com passo > 1, rarefaz os pontos.
+
+    Retorna (lons, lats) com NaN entre as linhas, prontos para um go.Scatter em modo "lines".
+    """
+    pts = linhas
+    if passo > 1:
+        finito = np.isfinite(pts[:, 0])
+        idx = np.arange(len(pts))
+        # mantém separadores, o 1º e o último ponto de cada linha e um a cada `passo`
+        borda = np.zeros(len(pts), bool)
+        borda[:-1] |= ~finito[1:]
+        borda[1:] |= ~finito[:-1]
+        pts = pts[~finito | borda | (idx % passo == 0)]
+    if caixa is not None:
+        lon0, lon1, lat0, lat1 = caixa
+        folga_x, folga_y = (lon1 - lon0) * 0.02, (lat1 - lat0) * 0.02
+        dentro = ((pts[:, 0] >= lon0 - folga_x) & (pts[:, 0] <= lon1 + folga_x)
+                  & (pts[:, 1] >= lat0 - folga_y) & (pts[:, 1] <= lat1 + folga_y))
+        manter = dentro.copy()
+        manter[1:] |= dentro[:-1]
+        manter[:-1] |= dentro[1:]
+        pts = pts.copy()
+        pts[~manter] = np.nan
+    finito = np.isfinite(pts[:, 0])
+    # remove NaN repetidos (e no início)
+    util = finito | np.concatenate([[False], finito[:-1]])
+    pts = pts[util]
+    return pts[:, 0], pts[:, 1]
