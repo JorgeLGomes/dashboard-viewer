@@ -89,6 +89,7 @@ def consulta_ponto(raiz: str, lat: float, lon: float, periodo: str, hora_dist: s
         "anual": d.serie_ciclo_anual(cd, lat, lon),
         "quantis": d.serie_quantis(dist, lat, lon, periodo, hora_dist),
         "media_desvio": d.media_desvio(dist, lat, lon, periodo, hora_dist),
+        "n_meses": d.n_meses(dist)[periodo],
     }
 
 
@@ -100,7 +101,7 @@ def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem:
     meses = [NOMES_PERIODO[m] for m in r["anual"].index]
     for f in fases:
         estilo = dict(color=CORES_FASE[f], width=2.5 if f == "todos" else 1.8)
-        comum = dict(name=d.NOMES_FASE[f], legendgroup=f, mode="lines+markers", line=estilo, marker=dict(size=4))
+        comum = dict(name=f"{d.NOMES_FASE[f]} (n={r['n_meses'][f]})", legendgroup=f, mode="lines+markers", line=estilo, marker=dict(size=4))
         fig.add_scatter(x=r["diurno"].index, y=r["diurno"][f], **comum, row=1, col=1)
         fig.add_scatter(x=meses, y=r["anual"][f], **comum, showlegend=False, row=1, col=2)
         fig.add_scatter(x=r["quantis"].index, y=r["quantis"][f], **comum, showlegend=False, row=2, col=1)
@@ -115,9 +116,14 @@ def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem:
     for (lin, col), y in {(1, 1): "T2 (°C)", (1, 2): "T2 (°C)", (2, 1): "T2 (°C)", (2, 2): "K"}.items():
         fig.update_yaxes(title_text=y, title_standoff=4, row=lin, col=col)
     fig.add_hline(y=0, line=dict(color="#999", width=1), row=2, col=2)
+    for col in (1, 2):  # metade central da distribuição e mediana
+        fig.add_vrect(x0=25, x1=75, fillcolor="#888", opacity=0.12, line_width=0, layer="below", row=2, col=col)
+        fig.add_vline(x=50, line=dict(color="#888", width=1, dash="dot"), layer="below", row=2, col=col)
+    fig.add_annotation(text="Q25–Q75", x=50, xref="x3", y=0.01, yref="y3 domain", yanchor="bottom",
+                       showarrow=False, font=dict(size=10, color="#666"))
     fig.update_annotations(font_size=12)
     fig.update_layout(height=altura, margin=dict(margem, b=margem["b"] + 38), hovermode="x unified",
-                      legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.095, yanchor="top"))
+                      legend=dict(title=dict(text="n = meses no período:", font=dict(size=11)), orientation="h", x=0.5, xanchor="center", y=-0.095, yanchor="top"))
     return fig
 
 
