@@ -20,7 +20,7 @@ import dados as d  # noqa: E402
 st.set_page_config(page_title="Climatologias T2 × ENSO", layout="wide")
 st.markdown("""<style>
 /* sem esmaecer a página enquanto o script roda de novo (evita o "pisca" ao trocar o ponto) */
-[data-stale="true"], [data-stale="true"] * { opacity: 1 !important; transition: none !important; }
+[data-stale="true"] { opacity: 1 !important; transition: none !important; }
 .medias { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; font-size: .9rem;
           line-height: 1.6; min-height: 1.6em; }
 .medias b { font-weight: 600; }
@@ -294,10 +294,14 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     ii, jj = ii[manter], jj[manter]
     fig.add_scatter(x=lons[jj], y=lats[ii], customdata=valores[ii, jj], mode="markers",
                     marker=dict(size=6, opacity=0), showlegend=False, name="",
+                    # retorno imediato no navegador: o ponto clicado aparece já, antes do servidor responder
+                    selected=dict(marker=dict(opacity=1, size=10, color="black")),
+                    unselected=dict(marker=dict(opacity=0)),
                     hovertemplate="lat %{y:.2f}<br>lon %{x:.2f}<br>%{customdata:.2f} " + unidade
                                   + "<extra>clique para escolher</extra>")
     fig.add_scatter(x=[lon], y=[lat], mode="markers", name="ponto", hoverinfo="skip", showlegend=False,
-                    marker=dict(symbol="x-thin", size=14, line=dict(width=3, color="black")))
+                    marker=dict(symbol="x-thin", size=14, line=dict(width=3, color="black")),
+                    unselected=dict(marker=dict(opacity=0.3)))  # × antigo esmaece ao clicar
     fig.update_layout(title=dict(text=f"{titulo} · {banda_nome} · {NOMES_PERIODO[periodo]} · {rot_hora}",
                                  font=dict(size=14)),
                       height=ALTURA_PAINEL, margin=MARGEM_PAINEL,
