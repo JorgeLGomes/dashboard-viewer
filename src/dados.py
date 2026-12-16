@@ -29,7 +29,7 @@ NOMES_FASE = {"todos": "Todos os anos", "neutro": "Neutro", "el_nino": "El Niño
 MESES = [f"{m:02d}" for m in range(1, 13)]
 ESTACOES = ["djf", "mam", "jja", "son"]
 PERIODOS = MESES + ESTACOES
-HORAS = ["00", "03", "06", "09", "12", "15", "18", "21"]
+HORAS_3H = ["00", "03", "06", "09", "12", "15", "18", "21"]  # usado só se o catálogo não listar as horas
 # bandas dos COGs da distribuição: 23 quantis, média, desvio
 BANDAS_DIST = [
     "p1", "p2_5", "p5", "p10", "p15", "p20", "p25", "p30", "p35", "p40", "p45", "p50",
@@ -125,8 +125,20 @@ def n_meses(ds: xr.Dataset) -> pd.DataFrame:
     return df.loc[FASES, PERIODOS]
 
 
+def horas_cog(raiz: Path, colecao: str) -> list[str]:
+    """Horas UTC ('00'..'23') com COG, pelos summaries da coleção STAC (ciclo diurno: horas_utc; distribuição: hora)."""
+    resumo = json.loads((raiz / colecao / "collection.json").read_text()).get("summaries", {})
+    horas = resumo.get("horas_utc") or resumo.get("hora") or HORAS_3H
+    return [f"{int(h):02d}" for h in horas if str(h) != "todas"]
+
+
+def horas_zarr(ds: xr.Dataset) -> list[str]:
+    """Horas UTC ('00'..'23') do cubo, sem 'todas'."""
+    return [f"{int(h):02d}" for h in ds["hora"].values if str(h) != "todas"]
+
+
 def caminho_cog(catalogo: pd.DataFrame, colecao: str, fase: str, periodo: str, hora: str) -> str:
-    """hora: '00'..'21', ou 'media' (ciclo diurno) / 'todas' (distribuição)."""
+    """hora: '00'..'23' (as de horas_cog), ou 'media' (ciclo diurno) / 'todas' (distribuição)."""
     linha = catalogo[(catalogo.colecao == colecao) & (catalogo.fase == fase) & (catalogo.periodo == periodo)]
     if linha.empty:
         raise KeyError(f"item não encontrado: {colecao} {fase} {periodo}")

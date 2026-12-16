@@ -80,6 +80,14 @@ def cubo(raiz: str, colecao: str):
     return d.abrir_cubo(Path(raiz), colecao)
 
 
+@st.cache_data(show_spinner=False)
+def horas(raiz: str) -> dict:
+    """Horas disponíveis: mapas (COGs de cada coleção) e distribuição no ponto (Zarr; pode ser horária
+    mesmo quando os COGs da distribuição são de 3 em 3 h)."""
+    return {"cog": {c: d.horas_cog(Path(raiz), c) for c in d.COLECOES},
+            "dist_ponto": d.horas_zarr(cubo(raiz, "t2_distribuicao"))}
+
+
 @st.cache_data(show_spinner=False, max_entries=32)
 def mapa(caminho: str, banda: int, caixa: tuple | None = None):
     return d.ler_cog(caminho, banda, caixa=caixa)
@@ -118,7 +126,8 @@ def figura_graficos(r: dict, fases: list[str], rot_hd: str, altura: int, margem:
         if f != "todos":
             fig.add_scatter(x=r["quantis"].index, y=r["quantis"][f] - r["quantis"]["todos"], **comum,
                             showlegend=False, row=2, col=2)
-    fig.update_xaxes(title_text="hora UTC", row=1, col=1)
+    fig.update_xaxes(title_text="hora UTC", tickvals=[h for h in r["diurno"].index if int(h) % 3 == 0],
+                     row=1, col=1)
     fig.update_xaxes(title_text="mês", tickangle=0, tickvals=meses, ticktext=[m[0].upper() for m in meses],
                      row=1, col=2)
     fig.update_xaxes(title_text="quantil (%)", row=2, col=1)
@@ -307,11 +316,11 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     c1, c2, c3, c4, c5 = st.columns([3, 3, 3, 3, 4])
     colecao = c1.selectbox("Produto do mapa", list(d.COLECOES), format_func=d.COLECOES.get, key="produto")
     if colecao == "t2_ciclo_diurno":
-        hora_m = c2.selectbox("Hora do mapa", ["media"] + d.HORAS,
+        hora_m = c2.selectbox("Hora do mapa", ["media"] + horas(RAIZ)["cog"][colecao],
                               format_func=lambda h: "média diária" if h == "media" else f"{h} UTC")
         banda_nome, banda = "T2 média", 1
     else:
-        hora_m = c2.selectbox("Hora do mapa", ["todas"] + d.HORAS,
+        hora_m = c2.selectbox("Hora do mapa", ["todas"] + horas(RAIZ)["cog"][colecao],
                               format_func=lambda h: "todos os horários" if h == "todas" else f"{h} UTC")
         banda_nome = c3.selectbox("Variável", d.BANDAS_DIST, index=d.BANDAS_DIST.index("media"))
         banda = d.BANDAS_DIST.index(banda_nome) + 1
@@ -323,7 +332,7 @@ def painel_mapa(periodo: str, fases_sel: list[str]):
     c1, c2, c3, c4, c5, c6, c7 = st.columns([2, 2, 2, 1, 1, 1, 3], vertical_alignment="bottom")
     lat = c1.number_input("Latitude", *LIM_LAT, step=0.1, format="%.2f", key="lat")
     lon = c2.number_input("Longitude", *LIM_LON, step=0.1, format="%.2f", key="lon")
-    hora_d = c3.selectbox("Hora da distribuição", ["todas"] + d.HORAS,
+    hora_d = c3.selectbox("Hora da distribuição", ["todas"] + horas(RAIZ)["dist_ponto"],
                           format_func=lambda h: "todos os horários" if h == "todas" else f"{h} UTC")
     c4.button("➕", on_click=zoom_mais, key="zoom_mais", help="Aproximar (2×) em torno do ponto", width="stretch")
     c5.button("➖", on_click=zoom_menos, key="zoom_menos", help="Afastar (2×)", width="stretch",

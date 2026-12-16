@@ -35,7 +35,8 @@ Teste sem navegador: `streamlit.testing.v1.AppTest.from_file("src/app.py").run()
 
 ## Notas sobre os dados
 
-- Dimensões: fase (`todos`, `neutro`, `el_nino`, `la_nina`) × período (`01`–`12`, `djf`, `mam`, `jja`, `son`) × hora UTC (00–21 de 3 em 3 h; `todas` na distribuição) × grade 1061×1806 (0,1°, EPSG:4326).
+- Dimensões: fase (`todos`, `neutro`, `el_nino`, `la_nina`) × período (`01`–`12`, `djf`, `mam`, `jja`, `son`) × hora UTC × grade 1061×1806 (0,1°, EPSG:4326).
+- Horas (desde dez/2026, dados horários): ciclo diurno com 00–23 UTC no Zarr e nos COGs; distribuição com 00–23 + `todas` no Zarr, mas COGs só de 3 em 3 h (summaries `hora` × `hora_zarr` da coleção). O app não fixa as horas: lê `summaries` da coleção (`dados.horas_cog`, para os mapas) e a coordenada `hora` do Zarr (`dados.horas_zarr`, para a distribuição no ponto).
 - `t2_distribuicao.zarr` é int16 com `scale_factor` 0,01 (o xarray decodifica); COGs têm 25 bandas: 23 quantis, `media`, `desvio`.
 - Desvio-padrão não tem ajuste de relevo; `n_meses` varia muito por fase (El Niño abr/mai ≈ 14).
 - O xarray atual exige zarr 3 (lê o formato v2 dos cubos).
